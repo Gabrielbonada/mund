@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>Floresta Sombria</title>
+    <style>
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: black;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+
+<body>
+
+    <canvas id="renderCanvas"></canvas>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+
+    <script>
+        const canvas = document.getElementById("renderCanvas");
+        const engine = new BABYLON.Engine(canvas, true);
+
+        const createScene = function () {
+
+            const scene = new BABYLON.Scene(engine);
+
+            // =========================
+            // CONFIGURAÇÕES
+            // =========================
+            scene.collisionsEnabled = true;
+            scene.gravity = new BABYLON.Vector3(0, -0.35, 0);
+            scene.clearColor = new BABYLON.Color3(0.06, 0.02, 0.12);
+            scene.fogDensity = 0.02; // menos neblina
+            // Neblina mais profunda
+            scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+            scene.fogDensity = 0.05;
+
+
+            // =========================
+            // CÂMERA
+            // =========================
+            const camera = new BABYLON.FreeCamera(
+                "camera",
+                new BABYLON.Vector3(0, 3, -10),
+                scene
+            );
+
+            camera.attachControl(canvas, true);
+            camera.speed = 0.6;
+            camera.checkCollisions = true;
+            camera.applyGravity = true;
+            camera.ellipsoid = new BABYLON.Vector3(1, 1.5, 1);
+
+            camera.keysUp = [38];
+            camera.keysDown = [40];
+            camera.keysLeft = [37];
+            camera.keysRight = [39];
+
+            let canJump = false;
+
+            scene.onBeforeRenderObservable.add(() => {
+                if (camera.position.y <= 3.1) {
+                    canJump = true;
+                }
+            });
+            scene.onBeforeRenderObservable.add(() => {
+                const time = Date.now() * 0.001;
+
+                scene.meshes.forEach(mesh => {
+                    if (mesh.name === "leaves") {
+                        mesh.scaling.x = 1 + Math.sin(time) * 0.05;
+                    }
+                });
+            });
+
+            window.addEventListener("keydown", (event) => {
+                if (event.code === "Space" && canJump) {
+                    camera.cameraDirection.y = 0.6;
+                    canJump = false;
+                }
+            });
+
+            // =========================
+            // ILUMINAÇÃO
+            // =========================
+            const hemiLight = new BABYLON.HemisphericLight(
+                "hemi",
+                new BABYLON.Vector3(0, 1, 0),
+                scene
+            );
+            hemiLight.intensity = 0.4;
+
+            const moonLight = new BABYLON.DirectionalLight(
+                "moon",
+                new BABYLON.Vector3(-1, -2, -1),
+                scene
+            );
+
+            moonLight.intensity = 1.8;
+            moonLight.diffuse = new BABYLON.Color3(0.5, 0.6, 1);
+
+            // =========================
+            // SOMBRAS
+            // =========================
+            const shadowGenerator = new BABYLON.ShadowGenerator(2048, moonLight);
+            shadowGenerator.useExponentialShadowMap = true;
+
+            // =========================
+            // CHÃO
+            // =========================
+            const ground = BABYLON.MeshBuilder.CreateGround(
+                "ground",
+                { width: 200, height: 200 },
+                scene
+            );
+            ground.checkCollisions = true;
+            ground.receiveShadows = true;
+
+            const groundMat = new BABYLON.StandardMaterial("groundMat", scene);
+            groundMat.diffuseColor = new BABYLON.Color3(0.05, 0.07, 0.05);
+            groundMat.specularColor = BABYLON.Color3.Black();
+            ground.material = groundMat;
+
+            // =========================
+            // ÁRVORES
+            // =========================
+            function createTree(x, z) {
+
+                const trunk = BABYLON.MeshBuilder.CreateCylinder("trunk", {
+                    diameter: 0.6,
+                    height: 4
+                }, scene);
+
+                trunk.position.set(x, 2, z);
+                trunk.checkCollisions = true;
+
+                const trunkMat = new BABYLON.StandardMaterial("trunkMat", scene);
+                trunkMat.diffuseColor = new BABYLON.Color3(0.25, 0.13, 0.05);
+                trunk.material = trunkMat;
+
+                const leaves = BABYLON.MeshBuilder.CreateSphere("leaves", {
+                    diameter: 4
+                }, scene);
+
+                leaves.position.set(x, 5, z);
+                leaves.checkCollisions = true;
+
+                const leavesMat = new BABYLON.StandardMaterial("leavesMat", scene);
+                leavesMat.diffuseColor = new BABYLON.Color3(0.05, 0.25, 0.08);
+                leaves.material = leavesMat;
+
+                shadowGenerator.addShadowCaster(trunk);
+                shadowGenerator.addShadowCaster(leaves);
+            }
+
+            for (let i = 0; i < 50; i++) {
+                createTree(
+                    Math.random() * 150 - 75,
+                    Math.random() * 150 - 75
+                );
+            }
+
+            // =========================
+            // GATO (INTACTO)
+            // =========================
+            function createCat(x, z) {
+
+                const cat = new BABYLON.TransformNode("cat", scene);
+
+                const body = BABYLON.MeshBuilder.CreateBox("body", { width: 2, height: 1, depth: 1 }, scene);
+                body.position.y = 1;
+                body.parent = cat;
+
+                const head = BABYLON.MeshBuilder.CreateBox("head", { size: 1 }, scene);
+                head.position.set(1.2, 1.5, 0);
+                head.parent = cat;
+
+                const ear1 = BABYLON.MeshBuilder.CreateCylinder("ear1", {
+                    diameterTop: 0,
+                    diameterBottom: 0.5,
+                    height: 1,
+                    tessellation: 3
+                }, scene);
+                ear1.position.set(1.2, 2.2, 0.3);
+                ear1.parent = cat;
+
+                const ear2 = ear1.clone("ear2");
+                ear2.position.z = -0.3;
+
+                const tail = BABYLON.MeshBuilder.CreateCylinder("tail", {
+                    diameter: 0.2,
+                    height: 2
+                }, scene);
+                tail.rotation.z = Math.PI / 4;
+                tail.position.set(-1.2, 1.5, 0);
+                tail.parent = cat;
+
+                const catMat = new BABYLON.StandardMaterial("catMat", scene);
+                catMat.diffuseColor = new BABYLON.Color3(0.5, 0, 1);
+                catMat.emissiveColor = new BABYLON.Color3(0.08, 0.08, 0.08);
+
+                body.material = catMat;
+                head.material = catMat;
+                ear1.material = catMat;
+                ear2.material = catMat;
+                tail.material = catMat;
+
+                shadowGenerator.addShadowCaster(body);
+                shadowGenerator.addShadowCaster(head);
+                shadowGenerator.addShadowCaster(ear1);
+                shadowGenerator.addShadowCaster(ear2);
+                shadowGenerator.addShadowCaster(tail);
+
+                const eye1 = BABYLON.MeshBuilder.CreateSphere("eye1", { diameter: 0.2 }, scene);
+                eye1.position.set(1.7, 1.6, 0.2);
+                eye1.parent = cat;
+
+                const eye2 = eye1.clone("eye2");
+                eye2.position.z = -0.2;
+
+                const eyeMat = new BABYLON.StandardMaterial("eyeMat", scene);
+                eyeMat.emissiveColor = new BABYLON.Color3(0.5, 0, 1);
+
+                eye1.material = eyeMat;
+                eye2.material = eyeMat;
+
+                cat.position.set(x, 0, z);
+
+                return cat;
+            }
+
+            const cat = createCat(5, 5);
+
+            scene.onBeforeRenderObservable.add(() => {
+                cat.position.x += Math.sin(Date.now() * 0.001) * 0.01;
+            });
+
+            // =========================
+            // CASA (COM SOMBRA)
+            // =========================
+            function createHouse(x, z) {
+
+                const house = new BABYLON.TransformNode("house", scene);
+
+                const walls = BABYLON.MeshBuilder.CreateBox("walls", {
+                    width: 6,
+                    height: 4,
+                    depth: 6
+                }, scene);
+
+                walls.position.y = 2;
+                walls.parent = house;
+                walls.checkCollisions = true;
+
+                const wallMat = new BABYLON.StandardMaterial("wallMat", scene);
+                wallMat.diffuseColor = new BABYLON.Color3(0.2, 0.2, 0.25);
+                walls.material = wallMat;
+
+                const roof = BABYLON.MeshBuilder.CreateCylinder("roof", {
+                    diameter: 7,
+                    height: 2,
+                    tessellation: 4
+                }, scene);
+
+                roof.rotation.y = Math.PI / 4;
+                roof.position.y = 5;
+                roof.parent = house;
+                roof.checkCollisions = true;
+
+                const roofMat = new BABYLON.StandardMaterial("roofMat", scene);
+                roofMat.diffuseColor = new BABYLON.Color3(0.3, 0.05, 0.05);
+                roof.material = roofMat;
+
+                shadowGenerator.addShadowCaster(walls);
+                shadowGenerator.addShadowCaster(roof);
+
+                house.position.set(x, 0, z);
+            }
+
+            createHouse(15, 15);
+            // =========================
+            // SKYBOX VERDADEIRO
+            // =========================
+            const skybox = BABYLON.MeshBuilder.CreateBox("skyBox", { size: 1000 }, scene);
+
+            const skyboxMaterial = new BABYLON.StandardMaterial("skyBox", scene);
+            skyboxMaterial.backFaceCulling = false;
+            skyboxMaterial.disableLighting = true;
+            skybox.applyFog = false;
+
+            skyboxMaterial.reflectionTexture = new BABYLON.CubeTexture(
+                "https://playground.babylonjs.com/textures/skybox",
+                scene
+            );
+
+            skyboxMaterial.reflectionTexture.coordinatesMode = BABYLON.Texture.SKYBOX_MODE;
+            skyboxMaterial.diffuseColor = new BABYLON.Color3(0, 0, 0);
+            skyboxMaterial.specularColor = new BABYLON.Color3(0, 0, 0);
+
+            skybox.material = skyboxMaterial;
+
+            // =========================
+            // PÓS PROCESSAMENTO
+            // =========================
+            const pipeline = new BABYLON.DefaultRenderingPipeline(
+                "defaultPipeline",
+                true,
+                scene,
+                [camera]
+            );
+
+            pipeline.bloomEnabled = true;
+            pipeline.bloomThreshold = 0.6;
+            pipeline.bloomWeight = 0.3;
+            pipeline.imageProcessing.contrast = 1.2;
+            pipeline.imageProcessing.exposure = 0.9;
+            // =========================
+            // ESTRELAS SURREAIS
+            // =========================
+            const starMaterial = new BABYLON.StandardMaterial("starMat", scene);
+            starMaterial.emissiveColor = new BABYLON.Color3(0.6, 0.8, 1);
+
+            for (let i = 0; i < 300; i++) {
+                const star = BABYLON.MeshBuilder.CreateSphere("star", { diameter: 0.3 }, scene);
+                star.position = new BABYLON.Vector3(
+                    Math.random() * 400 - 200,
+                    Math.random() * 100 + 20,
+                    Math.random() * 400 - 200
+                );
+                star.material = starMaterial;
+            } pipeline.chromaticAberrationEnabled = true;
+            pipeline.chromaticAberration.aberrationAmount = 10;
+
+            pipeline.vignetteEnabled = true;
+            pipeline.imageProcessing.vignetteWeight = 2;
+
+            return scene;
+        };
+
+        const scene = createScene();
+
+        engine.runRenderLoop(() => {
+            scene.render();
+        });
+
+        window.addEventListener("resize", () => {
+            engine.resize();
+        });
+    </script>
+
+</body>
+
+</html>
